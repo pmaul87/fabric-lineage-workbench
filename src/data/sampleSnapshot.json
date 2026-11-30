@@ -1,0 +1,97 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-01-15T10:00:00Z",
+  "workspaces": [
+    { "id": "ws-commerce", "name": "Commerce Analytics" },
+    { "id": "ws-finance", "name": "Finance Operations" }
+  ],
+  "items": [
+    { "id": "lake-commerce", "workspaceId": "ws-commerce", "name": "Commerce Lakehouse", "type": "Lakehouse" },
+    { "id": "wh-curated", "workspaceId": "ws-commerce", "name": "Curated Warehouse", "type": "Warehouse" },
+    { "id": "sm-sales", "workspaceId": "ws-commerce", "name": "Sales Model", "type": "SemanticModel" },
+    { "id": "rpt-executive", "workspaceId": "ws-finance", "name": "Executive Sales", "type": "Report" },
+    { "id": "rpt-operations", "workspaceId": "ws-commerce", "name": "Operations Detail", "type": "Report" }
+  ],
+  "relations": [
+    { "id": "rel-lake-warehouse", "fromId": "lake-commerce", "toId": "wh-curated", "kind": "feeds" },
+    { "id": "rel-warehouse-model", "fromId": "wh-curated", "toId": "sm-sales", "kind": "sources" },
+    { "id": "rel-model-executive", "fromId": "sm-sales", "toId": "rpt-executive", "kind": "uses" },
+    { "id": "rel-model-operations", "fromId": "sm-sales", "toId": "rpt-operations", "kind": "uses" }
+  ],
+  "tables": [
+    { "id": "tbl-sales", "itemId": "sm-sales", "name": "Sales" },
+    { "id": "tbl-customer", "itemId": "sm-sales", "name": "Customer" },
+    { "id": "tbl-calendar", "itemId": "sm-sales", "name": "Calendar" }
+  ],
+  "columns": [
+    { "id": "col-sales-amount", "tableId": "tbl-sales", "name": "NetAmount", "dataType": "Decimal" },
+    { "id": "col-sales-date", "tableId": "tbl-sales", "name": "OrderDate", "dataType": "Date" },
+    { "id": "col-sales-customer", "tableId": "tbl-sales", "name": "CustomerKey", "dataType": "Int64" },
+    { "id": "col-customer-key", "tableId": "tbl-customer", "name": "CustomerKey", "dataType": "Int64" },
+    { "id": "col-customer-region", "tableId": "tbl-customer", "name": "Region", "dataType": "String" },
+    { "id": "col-calendar-date", "tableId": "tbl-calendar", "name": "Date", "dataType": "Date" },
+    { "id": "col-calendar-year", "tableId": "tbl-calendar", "name": "Year", "dataType": "Int64" }
+  ],
+  "measures": [
+    {
+      "id": "measure-net-sales",
+      "itemId": "sm-sales",
+      "tableId": "tbl-sales",
+      "name": "Net Sales",
+      "expression": "SUM ( Sales[NetAmount] )",
+      "dependencyIds": ["col-sales-amount"]
+    },
+    {
+      "id": "measure-prior-year",
+      "itemId": "sm-sales",
+      "tableId": "tbl-sales",
+      "name": "Prior Year Sales",
+      "expression": "CALCULATE ( [Net Sales], SAMEPERIODLASTYEAR ( Calendar[Date] ) )",
+      "dependencyIds": ["measure-net-sales", "col-calendar-date"]
+    }
+  ],
+  "reportPages": [
+    { "id": "page-executive-summary", "reportId": "rpt-executive", "name": "Summary" },
+    { "id": "page-executive-regions", "reportId": "rpt-executive", "name": "Regions" },
+    { "id": "page-operations-orders", "reportId": "rpt-operations", "name": "Order Detail" }
+  ],
+  "visuals": [
+    {
+      "id": "visual-sales-card",
+      "pageId": "page-executive-summary",
+      "name": "Net sales KPI",
+      "type": "card",
+      "references": [{ "tableName": "Sales", "objectName": "Net Sales", "objectType": "measure" }]
+    },
+    {
+      "id": "visual-sales-trend",
+      "pageId": "page-executive-summary",
+      "name": "Sales by year",
+      "type": "lineChart",
+      "references": [
+        { "tableName": "Calendar", "objectName": "Year", "objectType": "column" },
+        { "tableName": "Sales", "objectName": "Net Sales", "objectType": "measure" }
+      ]
+    },
+    {
+      "id": "visual-region-bars",
+      "pageId": "page-executive-regions",
+      "name": "Sales by region",
+      "type": "barChart",
+      "references": [
+        { "tableName": "Customer", "objectName": "Region", "objectType": "column" },
+        { "tableName": "Sales", "objectName": "Net Sales", "objectType": "measure" }
+      ]
+    },
+    {
+      "id": "visual-order-table",
+      "pageId": "page-operations-orders",
+      "name": "Order records",
+      "type": "table",
+      "references": [
+        { "tableName": "Sales", "objectName": "OrderDate", "objectType": "column" },
+        { "tableName": "Sales", "objectName": "NetAmount", "objectType": "column" }
+      ]
+    }
+  ]
+}
