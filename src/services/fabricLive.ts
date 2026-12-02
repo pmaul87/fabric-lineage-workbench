@@ -66,7 +66,15 @@ interface ActiveConnection {
   relationCache: Map<string, Promise<RelationsResult>>;
 }
 
+interface InitializedClient {
+  key: string;
+  client: PublicClientApplication;
+  initialization: Promise<void>;
+  initialized: boolean;
+}
+
 let activeConnection: ActiveConnection | undefined;
+let initializedClient: InitializedClient | undefined;
 
 async function getAll<T>(url: string, token: string): Promise<T[]> {
   const results: T[] = [];
@@ -167,29 +175,62 @@ async function mapLimited<T, R>(
   return results;
 }
 
-export async function connectToFabric(
-  clientId: string,
-  tenantId: string,
-): Promise<CatalogEntry[]> {
-  if (!clientId.trim() || !tenantId.trim()) {
-    throw new Error("Enter both an Entra application client ID and tenant ID.");
+export async function initializeFabricAuth(clientId: string, tenantId: string): Promise<void> {
+  const trimmedClientId = clientId.trim();
+  const trimmedTenantId = tenantId.trim();
+  if (!trimmedClientId || !trimmedTenantId) return;
+
+  const key = `${trimmedClientId}|${trimmedTenantId}`;
+  if (initializedClient?.key === key) {
+    const clientState = initializedClient;
+    try {
+      await clientState.initialization;
+      clientState.initialized = true;
+    } catch (error) {
+      if (initializedClient === clientState) initializedClient = undefined;
+      throw error;
+    }
+    return;
   }
 
   const client = new PublicClientApplication({
     auth: {
-      clientId: clientId.trim(),
-      authority: `https://login.microsoftonline.com/${tenantId.trim()}`,
+      clientId: trimmedClientId,
+      authority: `https://login.microsoftonline.com/${trimmedTenantId}`,
       redirectUri: window.location.origin,
     },
     cache: { cacheLocation: "sessionStorage" },
   });
-  await client.initialize();
-  const login = await client.loginPopup({ scopes: SCOPES });
+  const initialization = client.initialize();
+  const clientState: InitializedClient = { key, client, initialization, initialized: false };
+  initializedClient = clientState;
+  try {
+    await initialization;
+    clientState.initialized = true;
+  } catch (error) {
+    if (initializedClient === clientState) initializedClient = undefined;
+    throw error;
+  }
+}
+
+export async function connectToFabric(
+  clientId: string,
+  tenantId: string,
+): Promise<CatalogEntry[]> {
+  const key = `${clientId.trim()}|${tenantId.trim()}`;
+  if (!clientId.trim() || !tenantId.trim()) {
+    throw new Error("Enter both an Entra application client ID and tenant ID.");
+  }
+  if (initializedClient?.key !== key || !initializedClient.initialized) {
+    throw new Error("Secure sign-in is still initializing. Wait a moment and try again.");
+  }
+
+  const client = initializedClient.client;
+  const loginPromise = client.loginPopup({ scopes: SCOPES, prompt: "select_account" });
+  const login = await loginPromise;
   if (!login.account) throw new Error("Microsoft Entra sign-in did not return an account.");
-  const tokenResult = await client.acquireTokenSilent({ account: login.account, scopes: SCOPES }).catch(() =>
-    client.acquireTokenPopup({ account: login.account!, scopes: SCOPES }),
-  );
-  const token = tokenResult.accessToken;
+  const token = login.accessToken;
+  if (!token) throw new Error("Microsoft Entra sign-in completed without a Fabric access token.");
   const api = `${FABRIC_API}/workspaces`;
   const fabricWorkspaces = await getAll<FabricWorkspace>(api, token);
   const catalogEntries = (await mapLimited(fabricWorkspaces, 6, async (workspace) => {

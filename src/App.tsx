@@ -14,7 +14,13 @@ import {
 } from "@fluentui/react-icons";
 import { LineageGraphView, type LineageViewerEdge, type LineageViewerNode } from "./components/LineageGraphView";
 import sampleSnapshotText from "./data/sampleSnapshot.json?raw";
-import type { CatalogEntry } from "./services/fabricLive";
+import {
+  connectToFabric,
+  initializeFabricAuth,
+  loadRelatedEntities,
+  previewRelatedEntities,
+  type CatalogEntry,
+} from "./services/fabricLive";
 import type { GraphIndex, GraphNode } from "./types/snapshot";
 
 interface WorkerReply {
@@ -75,6 +81,7 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [clientId, setClientId] = useState("");
   const [tenantId, setTenantId] = useState("");
+  const [authReady, setAuthReady] = useState(false);
   const [catalogEntries, setCatalogEntries] = useState<CatalogEntry[]>([]);
   const [catalogQuery, setCatalogQuery] = useState("");
   const [selectedCatalogId, setSelectedCatalogId] = useState("");
@@ -114,6 +121,32 @@ function App() {
 
     return () => worker.terminate();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    setAuthReady(false);
+    if (!clientId.trim() || !tenantId.trim()) return () => { active = false; };
+
+    const timer = window.setTimeout(() => {
+      void initializeFabricAuth(clientId, tenantId)
+        .then(() => {
+          if (active) {
+            setAuthReady(true);
+            setError("");
+          }
+        })
+        .catch((authError) => {
+          if (active) {
+            setError(authError instanceof Error ? authError.message : "Could not initialize browser sign-in.");
+          }
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [clientId, tenantId]);
 
   const requestWorker = useCallback((message: Record<string, unknown>) => {
     const worker = workerRef.current;
@@ -354,7 +387,6 @@ function App() {
     setNotice("");
     localStorage.setItem(CONFIG_KEY, JSON.stringify({ clientId, tenantId }));
     try {
-      const { connectToFabric } = await import("./services/fabricLive");
       const entries = await connectToFabric(clientId, tenantId);
       setCatalogEntries(entries);
       setCatalogQuery("");
@@ -378,7 +410,6 @@ function App() {
     setError("");
     setBusy(true);
     try {
-      const { previewRelatedEntities } = await import("./services/fabricLive");
       const preview = await previewRelatedEntities(entry.id);
       setRelatedCount(preview.count);
       setRelatedCountPartial(preview.warnings.length > 0);
@@ -400,7 +431,6 @@ function App() {
     setBusy(true);
     setError("");
     try {
-      const { loadRelatedEntities } = await import("./services/fabricLive");
       const live = await loadRelatedEntities(selectedCatalogId);
       await loadSnapshot(live.json, "Live Fabric API");
       setSettingsOpen(false);
@@ -714,6 +744,7 @@ function App() {
             <span className="eyebrow">BROWSER-ONLY AUTHENTICATION</span>
             <h2 id="settings-title">Connect to Microsoft Fabric</h2>
             <p>Connect once, choose one starting item, and load only the items related to it.</p>
+            {error && <p className="settings-error" role="alert">{error}</p>}
             <label>
               Entra application (client) ID
               <Input value={clientId} onChange={(_, data) => setClientId(data.value)} placeholder="00000000-0000-0000-0000-000000000000" />
@@ -724,11 +755,19 @@ function App() {
             </label>
             <div className="settings-actions">
               <Button appearance="secondary" onClick={() => setSettingsOpen(false)}>Cancel</Button>
-              <Button appearance="primary" disabled={busy} onClick={() => void handleLiveConnect()}>
-                {catalogEntries.length ? "Refresh catalog" : "Sign in and browse catalog"}
+              <Button
+                appearance="primary"
+                disabled={busy || (!!clientId.trim() && !!tenantId.trim() && !authReady)}
+                onClick={() => void handleLiveConnect()}
+              >
+                {busy
+                  ? "Signing in…"
+                  : clientId.trim() && tenantId.trim() && !authReady
+                    ? "Preparing secure sign-in…"
+                    : catalogEntries.length ? "Refresh catalog" : "Sign in and browse catalog"}
               </Button>
             </div>
-            <small>Tokens stay in MSAL's browser session. Fabric access requires Workspace.Read.All and Item.ReadWrite.All. No client secret is used.</small>
+            <small>Signs in as your work or school account using OAuth 2.0 authorization code flow with PKCE. Tokens stay in MSAL's browser session. Fabric access requires Workspace.Read.All and Item.ReadWrite.All. No client secret is used.</small>
             {catalogEntries.length > 0 && (
               <div className="catalog-picker">
                 <div className="impact-list-heading">
