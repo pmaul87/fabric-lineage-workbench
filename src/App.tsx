@@ -44,6 +44,7 @@ const DEFAULT_OVERVIEW_LIMIT = 320;
 const DEEP_TRACE_LIMIT = 180;
 const ELEMENTS_PAGE_SIZE = 50;
 const CONFIG_KEY = "fabric-lineage-explorer-msal";
+const TRACE_NODE_LEVELS = ["visual", "measure", "column", "page", "table", "report", "semantic_model", "lakehouse", "warehouse", "dataflow", "notebook", "unknown", "workspace"] as const;
 
 function isItemNode(node: GraphNode) {
   return ["report", "semantic_model", "lakehouse", "warehouse", "dataflow", "notebook", "unknown"].includes(node.entityType);
@@ -57,6 +58,47 @@ function getLevel(node: GraphNode): (typeof ASSET_LEVELS)[number] | undefined {
   if (node.entityType === "page") return "Report Pages";
   if (node.entityType === "visual") return "Report Visuals";
   return undefined;
+}
+
+function limitTraceNodes(
+  candidates: GraphNode[],
+  selectedNodeId: string,
+  depthByNodeId: Map<string, number>,
+  limit: number,
+): GraphNode[] {
+  if (candidates.length <= limit) return candidates;
+
+  const buckets = new Map<string, GraphNode[]>();
+  for (const entityType of TRACE_NODE_LEVELS) buckets.set(entityType, []);
+  for (const node of candidates) {
+    if (node.nodeId === selectedNodeId) continue;
+    const bucket = buckets.get(node.entityType) ?? [];
+    bucket.push(node);
+    buckets.set(node.entityType, bucket);
+  }
+  for (const bucket of buckets.values()) {
+    bucket.sort((a, b) =>
+      (depthByNodeId.get(a.nodeId) ?? Number.MAX_SAFE_INTEGER) -
+      (depthByNodeId.get(b.nodeId) ?? Number.MAX_SAFE_INTEGER),
+    );
+  }
+
+  const selectedNode = candidates.find((node) => node.nodeId === selectedNodeId);
+  const result = selectedNode ? [selectedNode] : [];
+  let depth = 0;
+  while (result.length < limit) {
+    let addedAtDepth = false;
+    for (const entityType of TRACE_NODE_LEVELS) {
+      const node = buckets.get(entityType)?.[depth];
+      if (node && result.length < limit) {
+        result.push(node);
+        addedAtDepth = true;
+      }
+    }
+    if (!addedAtDepth) break;
+    depth += 1;
+  }
+  return result;
 }
 
 function App() {
@@ -297,12 +339,16 @@ function App() {
         ...Object.keys(trace.upstreamDepths),
       ]);
       candidates = index.nodes.filter((node) => ids.has(node.nodeId));
-    } else if (deepTrace && trace) {
-      const ids = new Set([
-        ...Object.keys(trace.downstreamDepths),
-        ...Object.keys(trace.upstreamDepths),
-      ]);
-      candidates = index.nodes.filter((node) => ids.has(node.nodeId));
+    } else if (deepTrace) {
+      if (trace) {
+        const ids = new Set([
+          ...Object.keys(trace.downstreamDepths),
+          ...Object.keys(trace.upstreamDepths),
+        ]);
+        candidates = index.nodes.filter((node) => ids.has(node.nodeId));
+      } else {
+        candidates = index.nodes;
+      }
     } else {
       candidates = index.nodes.filter((node) =>
         node.entityType === "workspace" || isItemNode(node) || node.entityType === "table",
@@ -310,20 +356,23 @@ function App() {
     }
 
     const limit = deepTrace ? DEEP_TRACE_LIMIT : DEFAULT_OVERVIEW_LIMIT;
-    if (candidates.length <= limit) return candidates;
     const depthMap = new Map<string, number>();
     Object.entries(trace?.downstreamDepths ?? {}).forEach(([id, depth]) => depthMap.set(id, depth));
     Object.entries(trace?.upstreamDepths ?? {}).forEach(([id, depth]) => {
       depthMap.set(id, Math.min(depthMap.get(id) ?? Number.MAX_SAFE_INTEGER, depth));
     });
-    return [...candidates]
-      .sort((a, b) => {
-        if (a.nodeId === selectedNodeId) return -1;
-        if (b.nodeId === selectedNodeId) return 1;
-        return (depthMap.get(a.nodeId) ?? Number.MAX_SAFE_INTEGER) -
-          (depthMap.get(b.nodeId) ?? Number.MAX_SAFE_INTEGER);
-      })
-      .slice(0, limit);
+    return deepTrace
+      ? limitTraceNodes(candidates, selectedNodeId, depthMap, limit)
+      : candidates.length <= limit
+        ? candidates
+        : [...candidates]
+          .sort((a, b) => {
+            if (a.nodeId === selectedNodeId) return -1;
+            if (b.nodeId === selectedNodeId) return 1;
+            return (depthMap.get(a.nodeId) ?? Number.MAX_SAFE_INTEGER) -
+              (depthMap.get(b.nodeId) ?? Number.MAX_SAFE_INTEGER);
+          })
+          .slice(0, limit);
   }, [deepTrace, focusOnly, index, selectedNodeId, trace]);
 
   const visibleIds = useMemo(() => new Set(visibleNodes.map((node) => node.nodeId)), [visibleNodes]);
@@ -548,10 +597,10 @@ function App() {
           )}
         </div>
         <div className="toolbar-toggles">
-          <Tooltip content="Reveal fine-grained columns, measures, pages and visuals around the selected asset" relationship="label">
+          <Tooltip content="Show fine-grained columns, measures, pages and visuals; select an asset to focus its trace" relationship="label">
             <Button
               appearance={deepTrace ? "primary" : "secondary"}
-              disabled={!selectedNode}
+              disabled={!index}
               onClick={() => setDeepTrace((enabled) => !enabled)}
             >
               Deep Trace Mode
@@ -582,7 +631,11 @@ function App() {
           ) : (
             <>
               <div className="canvas-hint">
-                Overview renders workspaces, items and tables. Select an asset or search for a field to inspect its impact.
+                {deepTrace
+                  ? trace
+                    ? "Deep Trace shows a balanced sample of assets related to the selected node."
+                    : "Deep Trace shows a balanced sample from the full snapshot. Select an asset to focus on its upstream and downstream lineage."
+                  : "Overview renders workspaces, items and tables. Select an asset or search for a field to inspect its impact."}
                 {visibleNodes.length >= (deepTrace ? DEEP_TRACE_LIMIT : DEFAULT_OVERVIEW_LIMIT) &&
                   <strong> Canvas limited to {visibleNodes.length} nodes; refine the selection to see more detail.</strong>}
               </div>
