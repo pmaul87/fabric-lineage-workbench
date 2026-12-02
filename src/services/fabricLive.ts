@@ -30,6 +30,14 @@ interface FabricRelationResponse {
   relations?: Array<{ itemId: string; dependentOnItemId: string; relationType: string }>;
 }
 
+export interface CatalogEntry {
+  id: string;
+  workspaceId: string;
+  workspaceName: string;
+  name: string;
+  type: SnapshotItem["type"];
+}
+
 interface LiveDefinition {
   itemId: string;
   itemType: SnapshotItem["type"];
@@ -44,6 +52,21 @@ interface LivePayload {
   relations: SnapshotRelation[];
   definitions: LiveDefinition[];
 }
+
+interface RelationsResult {
+  items: SnapshotItem[];
+  relations: SnapshotRelation[];
+  workspaces: SnapshotWorkspace[];
+  warnings: string[];
+}
+
+interface ActiveConnection {
+  token: string;
+  itemsById: Map<string, CatalogEntry>;
+  relationCache: Map<string, Promise<RelationsResult>>;
+}
+
+let activeConnection: ActiveConnection | undefined;
 
 async function getAll<T>(url: string, token: string): Promise<T[]> {
   const results: T[] = [];
@@ -147,8 +170,7 @@ async function mapLimited<T, R>(
 export async function connectToFabric(
   clientId: string,
   tenantId: string,
-  workspaceIdInput: string,
-): Promise<{ json: string; warnings: string[] }> {
+): Promise<CatalogEntry[]> {
   if (!clientId.trim() || !tenantId.trim()) {
     throw new Error("Enter both an Entra application client ID and tenant ID.");
   }
@@ -170,105 +192,178 @@ export async function connectToFabric(
   const token = tokenResult.accessToken;
   const api = `${FABRIC_API}/workspaces`;
   const fabricWorkspaces = await getAll<FabricWorkspace>(api, token);
-  const availableWorkspaceMap = new Map<string, SnapshotWorkspace>(fabricWorkspaces.map((workspace) => [workspace.id, {
-    id: workspace.id,
-    name: workspace.displayName,
-  }]));
-  const requestedWorkspaceIds = [...new Set(
-    workspaceIdInput.split(/[,\s]+/).map((id) => id.trim()).filter(Boolean),
-  )];
-  const unknownWorkspaceIds = requestedWorkspaceIds.filter((id) => !availableWorkspaceMap.has(id));
-  if (unknownWorkspaceIds.length) {
-    throw new Error(`Workspace ID(s) not found in your accessible workspaces: ${unknownWorkspaceIds.join(", ")}`);
-  }
-  const workspaces = requestedWorkspaceIds.length
-    ? requestedWorkspaceIds.map((id) => availableWorkspaceMap.get(id)!)
-    : [...availableWorkspaceMap.values()];
-  const workspaceMap = new Map(workspaces.map((workspace) => [workspace.id, workspace]));
-
-  const itemsByWorkspace = await mapLimited(workspaces, 6, async (workspace) => {
-    const items = await getAll<FabricItem>(`${api}/${encodeURIComponent(workspace.id)}/items`, token);
-    return items.map((item) => ({
-      raw: item,
+  const catalogEntries = (await mapLimited(fabricWorkspaces, 6, async (workspace) => {
+    const workspaceItems = await getAll<FabricItem>(
+      `${api}/${encodeURIComponent(workspace.id)}/items`,
+      token,
+    );
+    return workspaceItems.map((item) => ({
+      id: item.id,
       workspaceId: workspace.id,
-      item: {
+      workspaceName: workspace.displayName,
+      name: item.displayName,
+      type: normalizeItemType(item.type),
+    }));
+  })).flat().sort((a, b) =>
+    a.name.localeCompare(b.name) || a.workspaceName.localeCompare(b.workspaceName),
+  );
+  activeConnection = {
+    token,
+    itemsById: new Map(catalogEntries.map((item) => [item.id, item])),
+    relationCache: new Map(),
+  };
+  return catalogEntries;
+}
+
+async function getRelatedItems(root: CatalogEntry): Promise<RelationsResult> {
+  if (!activeConnection) throw new Error("Connect to Fabric and choose an item first.");
+  const { token } = activeConnection;
+  const api = `${FABRIC_API}/workspaces`;
+  const workspaceMap = new Map<string, SnapshotWorkspace>();
+  const warnings: string[] = [];
+  const relatedItems = new Map<string, SnapshotItem>([[root.id, {
+    id: root.id,
+    workspaceId: root.workspaceId,
+    name: root.name,
+    type: root.type,
+  }]]);
+  const relationMap = new Map<string, SnapshotRelation>();
+
+  await Promise.all((["upstream", "downstream"] as const).map(async (direction) => {
+    const relationUrl =
+      `${api}/${encodeURIComponent(root.workspaceId)}/items/${encodeURIComponent(root.id)}` +
+      `/relations/${direction}?beta=true`;
+    let body: FabricRelationResponse;
+    try {
+      body = await (await request(relationUrl, token)).json() as FabricRelationResponse;
+    } catch (error) {
+      warnings.push(`${direction} relations unavailable: ${error instanceof Error ? error.message : "unknown error"}`);
+      return;
+    }
+    for (const workspace of body.workspaces ?? []) {
+      workspaceMap.set(workspace.id, { id: workspace.id, name: workspace.displayName });
+    }
+    for (const item of body.items ?? []) {
+      relatedItems.set(item.id, {
         id: item.id,
-        workspaceId: workspace.id,
+        workspaceId: item.workspaceId,
         name: item.displayName,
         type: normalizeItemType(item.type),
-      } satisfies SnapshotItem,
-    }));
-  });
-  const itemRows = itemsByWorkspace.flat();
-  const items = itemRows.map((row) => row.item);
-  const warnings: string[] = [];
-  const itemMetadata = await mapLimited(itemRows, 6, async ({ raw, workspaceId, item }) => {
-    const relations: SnapshotRelation[] = [];
-    const definitions: LiveDefinition[] = [];
-    const relatedItems: SnapshotItem[] = [];
-    for (const direction of ["upstream", "downstream"] as const) {
-      const relationUrl = `${api}/${encodeURIComponent(workspaceId)}/items/${encodeURIComponent(raw.id)}/relations/${direction}?beta=true`;
-      try {
-        const relationBody = await (await request(relationUrl, token)).json() as FabricRelationResponse;
-        relations.push(...(relationBody.relations ?? []).map((relation) => ({
-          id: `${relation.dependentOnItemId}-${relation.itemId}-${relation.relationType}`,
-          fromId: relation.dependentOnItemId,
-          toId: relation.itemId,
-          kind: relation.relationType || "dependsOn",
-        })));
-        for (const relatedWorkspace of relationBody.workspaces ?? []) {
-          workspaceMap.set(relatedWorkspace.id, {
-            id: relatedWorkspace.id,
-            name: relatedWorkspace.displayName,
-          });
-        }
-        for (const relatedItem of relationBody.items ?? []) {
-          if (!workspaceMap.has(relatedItem.workspaceId)) {
-            workspaceMap.set(relatedItem.workspaceId, {
-              id: relatedItem.workspaceId,
-              name: relatedItem.workspaceId,
-            });
-          }
-          relatedItems.push({
-            id: relatedItem.id,
-            workspaceId: relatedItem.workspaceId,
-            name: relatedItem.displayName,
-            type: normalizeItemType(relatedItem.type),
-          });
-        }
-      } catch (error) {
-        warnings.push(`${item.name}: ${direction} relations unavailable (${error instanceof Error ? error.message : "unknown error"}).`);
+      });
+      if (!workspaceMap.has(item.workspaceId)) {
+        const catalogWorkspace = [...activeConnection!.itemsById.values()]
+          .find((entry) => entry.workspaceId === item.workspaceId);
+        workspaceMap.set(item.workspaceId, {
+          id: item.workspaceId,
+          name: catalogWorkspace?.workspaceName ?? item.workspaceId,
+        });
       }
     }
-
-    if (item.type === "SemanticModel" || item.type === "Report") {
-      const definitionUrl = `${api}/${encodeURIComponent(workspaceId)}/items/${encodeURIComponent(raw.id)}/getDefinition`;
-      try {
-        definitions.push({ itemId: item.id, itemType: item.type, bodyText: await getDefinition(definitionUrl, token) });
-      } catch (error) {
-        warnings.push(`${item.name}: definition could not be fetched (${error instanceof Error ? error.message : "unknown error"}).`);
-      }
+    for (const relation of body.relations ?? []) {
+      const snapshotRelation = {
+        id: `${relation.dependentOnItemId}-${relation.itemId}-${relation.relationType}`,
+        fromId: relation.dependentOnItemId,
+        toId: relation.itemId,
+        kind: relation.relationType || "dependsOn",
+      };
+      relationMap.set(snapshotRelation.id, snapshotRelation);
     }
-    return { relations, definitions, relatedItems };
+  }));
+  const rootWorkspace = activeConnection.itemsById.get(root.id)?.workspaceId;
+  const rootWorkspaceName = [...activeConnection.itemsById.values()]
+    .find((entry) => entry.workspaceId === rootWorkspace)?.workspaceName;
+  workspaceMap.set(root.workspaceId, {
+    id: root.workspaceId,
+    name: rootWorkspaceName ?? root.workspaceName,
   });
+  return {
+    items: [...relatedItems.values()],
+    relations: [...relationMap.values()],
+    workspaces: [...workspaceMap.values()],
+    warnings,
+  };
+}
 
-  const allItems = new Map(items.map((item) => [item.id, item]));
-  for (const relatedItem of itemMetadata.flatMap((metadata) => metadata.relatedItems)) {
-    allItems.set(relatedItem.id, relatedItem);
+function getCachedRelatedItems(root: CatalogEntry): Promise<RelationsResult> {
+  if (!activeConnection) throw new Error("Connect to Fabric and choose an item first.");
+  const cached = activeConnection.relationCache.get(root.id);
+  if (cached) return cached;
+  const result = getRelatedItems(root);
+  activeConnection.relationCache.set(root.id, result);
+  return result;
+}
+
+export async function previewRelatedEntities(
+  rootItemId: string,
+): Promise<{ count: number | null; warnings: string[] }> {
+  if (!activeConnection) throw new Error("Connect to Fabric before selecting an item.");
+  const root = activeConnection.itemsById.get(rootItemId);
+  if (!root) throw new Error("The selected item is not in the Fabric catalog.");
+  let result: RelationsResult;
+  try {
+    result = await getCachedRelatedItems(root);
+  } catch (error) {
+    activeConnection.relationCache.delete(root.id);
+    throw error;
   }
-  const allRelationRows = [...new Map(
-    itemMetadata.flatMap((metadata) => metadata.relations).map((relation) => [relation.id, relation]),
-  ).values()];
-  const itemIds = new Set(allItems.keys());
+  return {
+    count: result.warnings.length === 2 ? null : result.items.length - 1,
+    warnings: result.warnings,
+  };
+}
+
+export async function loadRelatedEntities(
+  rootItemId: string,
+): Promise<{ json: string; warnings: string[]; relatedCount: number }> {
+  if (!activeConnection) throw new Error("Connect to Fabric before loading lineage.");
+  const root = activeConnection.itemsById.get(rootItemId);
+  if (!root) throw new Error("The selected item is not in the Fabric catalog.");
+  let related: RelationsResult;
+  try {
+    related = await getCachedRelatedItems(root);
+  } catch (error) {
+    activeConnection.relationCache.delete(root.id);
+    throw error;
+  }
+  const relatedIds = new Set(related.items.map((item) => item.id));
+  const definitionWarnings: string[] = [];
+  const definitions = await mapLimited(
+    related.items
+      .filter((item) => item.type === "SemanticModel" || item.type === "Report"),
+    6,
+    async (item) => {
+      const definitionUrl =
+        `${FABRIC_API}/workspaces/${encodeURIComponent(item.workspaceId)}` +
+        `/items/${encodeURIComponent(item.id)}/getDefinition`;
+      try {
+        return {
+          itemId: item.id,
+          itemType: item.type,
+          bodyText: await getDefinition(definitionUrl, activeConnection!.token),
+        };
+      } catch (error) {
+        definitionWarnings.push(
+          `${item.name}: definition unavailable (${error instanceof Error ? error.message : "unknown error"}).`,
+        );
+        return undefined;
+      }
+    },
+  );
   const payload: LivePayload = {
     kind: "live",
     generatedAt: new Date().toISOString(),
-    workspaces: [...workspaceMap.values()],
-    items: [...allItems.values()],
-    relations: allRelationRows.filter((relation) => itemIds.has(relation.fromId) && itemIds.has(relation.toId)),
-    definitions: itemMetadata.flatMap((metadata) => metadata.definitions),
+    workspaces: related.workspaces,
+    items: related.items,
+    relations: related.relations.filter((relation) =>
+      relatedIds.has(relation.fromId) && relatedIds.has(relation.toId),
+    ),
+    definitions: definitions.filter((definition): definition is LiveDefinition => !!definition),
   };
-  return { json: JSON.stringify(payload), warnings };
+  return {
+    json: JSON.stringify(payload),
+    warnings: [...related.warnings, ...definitionWarnings],
+    relatedCount: related.items.length - 1,
+  };
 }
 
 function normalizeItemType(value: string): SnapshotItem["type"] {

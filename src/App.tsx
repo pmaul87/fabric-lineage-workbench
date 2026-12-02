@@ -14,6 +14,7 @@ import {
 } from "@fluentui/react-icons";
 import { LineageGraphView, type LineageViewerEdge, type LineageViewerNode } from "./components/LineageGraphView";
 import sampleSnapshotText from "./data/sampleSnapshot.json?raw";
+import type { CatalogEntry } from "./services/fabricLive";
 import type { GraphIndex, GraphNode } from "./types/snapshot";
 
 interface WorkerReply {
@@ -74,7 +75,12 @@ function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [clientId, setClientId] = useState("");
   const [tenantId, setTenantId] = useState("");
-  const [workspaceIds, setWorkspaceIds] = useState("");
+  const [catalogEntries, setCatalogEntries] = useState<CatalogEntry[]>([]);
+  const [catalogQuery, setCatalogQuery] = useState("");
+  const [selectedCatalogId, setSelectedCatalogId] = useState("");
+  const [relatedCount, setRelatedCount] = useState<number | null>(null);
+  const [relatedCountPartial, setRelatedCountPartial] = useState(false);
+  const [relatedPreviewUnavailable, setRelatedPreviewUnavailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -98,10 +104,9 @@ function App() {
     const savedConfig = localStorage.getItem(CONFIG_KEY);
     if (savedConfig) {
       try {
-        const config = JSON.parse(savedConfig) as { clientId?: string; tenantId?: string; workspaceIds?: string };
+        const config = JSON.parse(savedConfig) as { clientId?: string; tenantId?: string };
         setClientId(config.clientId ?? "");
         setTenantId(config.tenantId ?? "");
-        setWorkspaceIds(config.workspaceIds ?? "");
       } catch {
         localStorage.removeItem(CONFIG_KEY);
       }
@@ -346,22 +351,85 @@ function App() {
   const handleLiveConnect = async () => {
     setBusy(true);
     setError("");
-    localStorage.setItem(CONFIG_KEY, JSON.stringify({ clientId, tenantId, workspaceIds }));
+    setNotice("");
+    localStorage.setItem(CONFIG_KEY, JSON.stringify({ clientId, tenantId }));
     try {
       const { connectToFabric } = await import("./services/fabricLive");
-      const live = await connectToFabric(clientId, tenantId, workspaceIds);
-      await loadSnapshot(live.json, "Live Fabric API");
-      if (live.warnings.length) {
-        setNotice(`Loaded a partial live snapshot. ${live.warnings.length} relation or definition request(s) were unavailable; see browser console for details.`);
-        console.warn("Live Fabric snapshot warnings:", live.warnings);
-      }
-      setSettingsOpen(false);
+      const entries = await connectToFabric(clientId, tenantId);
+      setCatalogEntries(entries);
+      setCatalogQuery("");
+      setSelectedCatalogId("");
+      setRelatedCount(null);
+      setRelatedCountPartial(false);
+      setRelatedPreviewUnavailable(false);
+      setNotice(`Catalog ready: ${entries.length} items. Choose one to preview its related assets.`);
     } catch (liveError) {
       setError(liveError instanceof Error ? liveError.message : "Live Fabric connection failed.");
     } finally {
       setBusy(false);
     }
   };
+
+  const handleCatalogSelection = async (entry: CatalogEntry) => {
+    setSelectedCatalogId(entry.id);
+    setRelatedCount(null);
+    setRelatedCountPartial(false);
+    setRelatedPreviewUnavailable(false);
+    setError("");
+    setBusy(true);
+    try {
+      const { previewRelatedEntities } = await import("./services/fabricLive");
+      const preview = await previewRelatedEntities(entry.id);
+      setRelatedCount(preview.count);
+      setRelatedCountPartial(preview.warnings.length > 0);
+      setRelatedPreviewUnavailable(preview.count === null);
+      if (preview.warnings.length) {
+        setNotice(`Some related assets could not be checked: ${preview.warnings.join(" ")}`);
+      } else {
+        setNotice("");
+      }
+    } catch (previewError) {
+      setError(previewError instanceof Error ? previewError.message : "Could not check related assets.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLoadRelatedEntities = async () => {
+    if (!selectedCatalogId) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { loadRelatedEntities } = await import("./services/fabricLive");
+      const live = await loadRelatedEntities(selectedCatalogId);
+      await loadSnapshot(live.json, "Live Fabric API");
+      setSettingsOpen(false);
+      if (live.warnings.length) {
+        setNotice(`Loaded related assets with ${live.warnings.length} definition warning(s). See browser console for details.`);
+        console.warn("Live Fabric snapshot warnings:", live.warnings);
+      } else {
+        setNotice(`Loaded ${live.relatedCount + 1} related Fabric items.`);
+      }
+    } catch (loadError) {
+      setError(loadError instanceof Error ? loadError.message : "Could not load related assets.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const catalogMatches = useMemo(() => {
+    const query = catalogQuery.trim().toLowerCase();
+    return catalogEntries.filter((entry) =>
+      !query || `${entry.name} ${entry.type} ${entry.workspaceName}`.toLowerCase().includes(query),
+    );
+  }, [catalogEntries, catalogQuery]);
+  const filteredCatalogEntries = useMemo(() => {
+    return catalogMatches.slice(0, 60);
+  }, [catalogMatches]);
+  const selectedCatalogEntry = useMemo(
+    () => catalogEntries.find((entry) => entry.id === selectedCatalogId),
+    [catalogEntries, selectedCatalogId],
+  );
 
   const copyImpactSummary = async () => {
     if (!selectedNode) return;
@@ -645,7 +713,7 @@ function App() {
             <button type="button" className="modal-close" onClick={() => setSettingsOpen(false)} aria-label="Close settings">×</button>
             <span className="eyebrow">BROWSER-ONLY AUTHENTICATION</span>
             <h2 id="settings-title">Connect to Microsoft Fabric</h2>
-            <p>Use your single-tenant Entra SPA registration. No client secret is accepted or stored.</p>
+            <p>Connect once, choose one starting item, and load only the items related to it.</p>
             <label>
               Entra application (client) ID
               <Input value={clientId} onChange={(_, data) => setClientId(data.value)} placeholder="00000000-0000-0000-0000-000000000000" />
@@ -654,21 +722,76 @@ function App() {
               Tenant ID
               <Input value={tenantId} onChange={(_, data) => setTenantId(data.value)} placeholder="00000000-0000-0000-0000-000000000000" />
             </label>
-            <label>
-              Workspace IDs (optional, comma-separated)
-              <Input
-                value={workspaceIds}
-                onChange={(_, data) => setWorkspaceIds(data.value)}
-                placeholder="Leave blank to include all accessible workspaces"
-              />
-            </label>
             <div className="settings-actions">
               <Button appearance="secondary" onClick={() => setSettingsOpen(false)}>Cancel</Button>
               <Button appearance="primary" disabled={busy} onClick={() => void handleLiveConnect()}>
-                Sign in and fetch
+                {catalogEntries.length ? "Refresh catalog" : "Sign in and browse catalog"}
               </Button>
             </div>
-            <small>Tokens are held by MSAL in this browser session. Workspace listing requires Workspace.Read.All; fetching definitions requires Item.ReadWrite.All, which is also accepted by the relation APIs. Your tenant administrator must configure these permissions and the redirect URI.</small>
+            <small>Tokens stay in MSAL's browser session. Fabric access requires Workspace.Read.All and Item.ReadWrite.All. No client secret is used.</small>
+            {catalogEntries.length > 0 && (
+              <div className="catalog-picker">
+                <div className="impact-list-heading">
+                  <h3>OneLake Data Catalog</h3>
+                  <span>{catalogEntries.length} items</span>
+                </div>
+                <Input
+                  aria-label="Search Fabric catalog"
+                  value={catalogQuery}
+                  onChange={(_, data) => setCatalogQuery(data.value)}
+                  placeholder="Search reports, models, lakehouses…"
+                  size="small"
+                />
+                <div className="catalog-results">
+                  {filteredCatalogEntries.map((entry) => (
+                    <button
+                      type="button"
+                      key={entry.id}
+                      className={`catalog-result ${selectedCatalogId === entry.id ? "catalog-result-selected" : ""}`}
+                      onClick={() => void handleCatalogSelection(entry)}
+                      disabled={busy}
+                    >
+                      <span className="catalog-result-type">{entry.type}</span>
+                      <span className="catalog-result-name">{entry.name}</span>
+                      <small>{entry.workspaceName}</small>
+                    </button>
+                  ))}
+                  {filteredCatalogEntries.length === 0 && (
+                    <p className="empty-list">No catalog items match that search.</p>
+                  )}
+                  {catalogMatches.length > filteredCatalogEntries.length && (
+                    <small className="catalog-limit">Showing the first 60 matches. Refine your search to see others.</small>
+                  )}
+                </div>
+                {selectedCatalogEntry && (
+                  <div className="catalog-selection">
+                    <div>
+                      <strong>{selectedCatalogEntry.name}</strong>
+                      <small>{selectedCatalogEntry.type} · {selectedCatalogEntry.workspaceName}</small>
+                    </div>
+                    <span
+                      className="related-count"
+                      aria-label={`${relatedCount ?? (relatedPreviewUnavailable ? "unknown" : "loading")} related entities`}
+                    >
+                      {relatedCount === null
+                        ? relatedPreviewUnavailable ? "?" : <Spinner size="tiny" />
+                        : relatedCountPartial ? `${relatedCount}+` : relatedCount}
+                    </span>
+                  </div>
+                )}
+                <div className="settings-actions">
+                  <Button
+                    appearance="primary"
+                    disabled={!selectedCatalogEntry || relatedCount === null || busy}
+                    onClick={() => void handleLoadRelatedEntities()}
+                  >
+                    {relatedCount === null
+                      ? relatedPreviewUnavailable ? "Related count unavailable" : "Checking related items"
+                      : `Load ${relatedCountPartial ? "at least " : ""}${relatedCount} related ${relatedCount === 1 ? "item" : "items"}`}
+                  </Button>
+                </div>
+              </div>
+            )}
           </section>
         </div>
       )}
