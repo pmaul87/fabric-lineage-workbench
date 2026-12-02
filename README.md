@@ -31,21 +31,46 @@ The static bundle has no server-side runtime. The Web Worker builds upstream, do
 
 Requirements: Node.js 20+ and npm.
 
-```bash
-npm install
+In PowerShell, change to the folder where you cloned this repository (replace the example path with yours), then install dependencies and start Vite:
+
+```powershell
+cd "C:\path\to\fabric-lineage-workbench"
+npm ci
 npm run dev
 ```
 
-The built-in multi-workspace sample loads automatically. Search for `Net Sales`, select a field or visual, or click a graph node to inspect upstream lineage and downstream impact. Drag a snapshot JSON file onto the page or choose **Open snapshot** to load customer data.
+Open the **Local** URL printed by Vite, normally `http://localhost:5173/`. The built-in multi-workspace sample loads automatically; no Entra app, Fabric account, or network connection is required to try it. Search for `Net Sales`, select a field or visual, or click a graph node to inspect upstream lineage and downstream impact. To try your own data, drag a snapshot JSON file onto the page or choose **Open snapshot**.
 
-Build a static site bundle:
+To stop the development server, press **Ctrl+C** in that PowerShell window. To test the production build locally instead:
 
-```bash
+```powershell
 npm run build
-npm run preview
+npm run preview -- --host 127.0.0.1
 ```
 
-`dist/` contains the self-contained site; it can be served by any static file host. It does not need a Node server in production.
+Open the preview URL printed by Vite, normally `http://127.0.0.1:4173/`, and press **Ctrl+C** when finished. The `dist/` folder is the self-contained static site; production hosting serves those files and does not need a Node server.
+
+### Try live Fabric sign-in locally
+
+The sample and uploaded snapshots work without sign-in. Live mode is optional and requires an Entra app registration:
+
+1. In the Entra admin center, register a **single-tenant** application and add a **Single-page application (SPA)** redirect URI of `http://localhost:5173/` (for the Vite development server). If you test with the production preview server on port 4173, also register `http://127.0.0.1:4173/`.
+2. Add the delegated Microsoft Fabric API permissions `Workspace.Read.All` and `Item.ReadWrite.All`, and have an administrator grant consent if your organization requires it. The signed-in user also needs access to the Fabric workspaces and items.
+3. Start `npm run dev`, select **Live connection** in the app, and enter the Entra **Application (client) ID** and **Directory (tenant) ID**. Once the sign-in button is enabled, click it and sign in with your work or school account.
+4. Search the catalog, select one item, review its related-item count, then choose **Load … related items**.
+
+Register the full redirect URI for the URL you are actually using; it must match exactly. Allow pop-ups for the local site. No client secret is needed or accepted. Catalog/sign-in failures are shown in the dialog; live lineage coverage also depends on the Fabric APIs and permissions available to your tenant.
+
+### Publish with GitHub Pages
+
+This repository includes `.github/workflows/deploy-github-pages.yml`. It builds the Vite app with the repository subpath and deploys `dist/` to GitHub Pages; no server, API key, or GitHub Actions secret is required.
+
+1. Push or merge the workflow onto the repository's `main` branch. The workflow deploys on a qualifying push to `main`, or can be started manually from the repository's **Actions** tab with **Deploy to GitHub Pages** → **Run workflow**.
+2. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
+3. Open **Actions → Deploy to GitHub Pages**, wait for the build and deploy jobs to succeed, then open the deployment URL shown on the run (or under **Settings → Pages**). For this project repository the URL is typically `https://pmaul87.github.io/fabric-lineage-workbench/`.
+4. Use the published app like the local one: the sample works immediately, and **Open snapshot** loads a JSON file in your browser. The hosted app is static; user snapshots are not uploaded.
+
+To enable live sign-in on Pages, add the exact published app URL, including `/fabric-lineage-workbench/`, as a **SPA redirect URI** on your Entra app registration. Then enter that same app's client and tenant IDs under **Live connection**. Keep the local redirect URI too if you also want local live sign-in. If the repository name or Pages URL changes, update the Vite `--base` argument in the workflow and the Entra redirect URI accordingly. GitHub Pages provides hosting only; it does not grant Fabric access—the signed-in user still needs appropriate workspace permissions and tenant consent.
 
 ## Snapshot exporter
 

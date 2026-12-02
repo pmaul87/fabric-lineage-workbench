@@ -197,7 +197,7 @@ export async function initializeFabricAuth(clientId: string, tenantId: string): 
     auth: {
       clientId: trimmedClientId,
       authority: `https://login.microsoftonline.com/${trimmedTenantId}`,
-      redirectUri: window.location.origin,
+      redirectUri: `${window.location.origin}${import.meta.env.BASE_URL}`,
     },
     cache: { cacheLocation: "sessionStorage" },
   });
