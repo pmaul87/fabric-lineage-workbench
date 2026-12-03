@@ -126,6 +126,8 @@ Live mode uses OAuth 2.0 Authorization Code Flow with PKCE through `@azure/msal-
 
 Live API coverage depends on the tenant's permissions and available Fabric endpoints. Failed relation/definition reads appear as partial-result warnings in the browser console; use the exporter for a durable snapshot with visible stderr diagnostics when a complete reviewable file is preferred.
 
+If live loading succeeds but reports `0 tables`, `0 columns`, `0 measures`, or `0 visuals`, the API did not return definitions containing those details, so Deep Trace cannot display them. The app now shows the parsed detail counts and the Fabric definition warnings after a live load. In particular, if Fabric says a Direct Lake semantic model cannot be loaded because the capacity does not support Direct Lake mode, the model's definition cannot be extracted in that capacity. Use a Power BI/Fabric capacity that supports Direct Lake, or select a model whose definition Fabric can return. Deep Trace can reveal only metadata present in the loaded snapshot; it cannot bypass Fabric capacity or definition API restrictions.
+
 ## Privacy and security
 
 - No application backend, persistence database, analytics, or external telemetry is included.

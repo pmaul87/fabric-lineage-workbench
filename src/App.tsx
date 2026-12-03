@@ -133,6 +133,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [liveWarnings, setLiveWarnings] = useState<string[]>([]);
   const [sourceName, setSourceName] = useState("Built-in sample");
   const [dragging, setDragging] = useState(false);
 
@@ -203,10 +204,11 @@ function App() {
     });
   }, []);
 
-  const loadSnapshot = useCallback(async (json: string, name: string) => {
+  const loadSnapshot = useCallback(async (json: string, name: string): Promise<Record<string, number> | undefined> => {
     setBusy(true);
     setError("");
     setNotice("");
+    setLiveWarnings([]);
     try {
       const reply = await requestWorker({ type: "load", json });
       if (!reply.index) throw new Error("The worker did not return a graph index.");
@@ -226,8 +228,10 @@ function App() {
       setNotice(
         `Loaded ${counts.items ?? 0} items, ${counts.tables ?? 0} tables, ${counts.columns ?? 0} columns, ${counts.measures ?? 0} measures and ${counts.visuals ?? 0} visuals.`,
       );
+      return counts;
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load this snapshot.");
+      return undefined;
     } finally {
       setBusy(false);
     }
@@ -481,14 +485,19 @@ function App() {
     setError("");
     try {
       const live = await loadRelatedEntities(selectedCatalogId);
-      await loadSnapshot(live.json, "Live Fabric API");
+      const counts = await loadSnapshot(live.json, "Live Fabric API");
+      if (!counts) return;
       setSettingsOpen(false);
+      const detailCounts = counts
+        ? `${counts.tables ?? 0} tables, ${counts.columns ?? 0} columns, ${counts.measures ?? 0} measures, ${counts.pages ?? 0} pages and ${counts.visuals ?? 0} visuals`
+        : "details could not be indexed";
       if (live.warnings.length) {
-        setNotice(`Loaded related assets with ${live.warnings.length} definition warning(s). See browser console for details.`);
+        setNotice(`Loaded ${live.relatedCount + 1} items; found ${detailCounts}. Some item definitions were unavailable. See the warning details below.`);
         console.warn("Live Fabric snapshot warnings:", live.warnings);
       } else {
-        setNotice(`Loaded ${live.relatedCount + 1} related Fabric items.`);
+        setNotice(`Loaded ${live.relatedCount + 1} items; found ${detailCounts}.`);
       }
+      if (live.warnings.length) setLiveWarnings(live.warnings);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Could not load related assets.");
     } finally {
@@ -622,6 +631,12 @@ function App() {
           {error && <Button size="small" appearance="subtle" onClick={() => setError("")}>Dismiss</Button>}
         </div>
       )}
+          {liveWarnings.length > 0 && (
+            <div className="live-warning-list" role="status" aria-label="Fabric definition warnings">
+              <strong>Some lineage details were not returned by Fabric:</strong>
+              <ul>{liveWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+            </div>
+          )}
 
       <section className="workspace">
         <div className={`canvas-panel ${dragging ? "canvas-drop-active" : ""}`}>
