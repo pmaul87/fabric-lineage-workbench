@@ -1,235 +1,146 @@
-# Fabric Lineage Workbench
+# Fabric Blast Radius & Lineage Explorer
 
-Fabric Lineage Workbench is a Microsoft Fabric workload that helps teams extract, explore, and govern technical lineage across semantic models, reports, datasets, tables, and workspace dependencies. It brings setup, extraction, visualization, and requirement tracking into one custom workload experience.
+A standalone React + TypeScript application for exploring Microsoft Fabric lineage from a built-in sample, a local JSON snapshot, or your own browser-authenticated Fabric session. It runs without a workload host, backend, database, or telemetry service. Snapshot parsing, indexing, search, and blast-radius traversal happen locally in the browser; the optional live mode sends requests directly from the browser to Microsoft Fabric APIs.
 
-This repository contains the implementation for the workload itself, including the item editor, extraction flow, lineage graph, development scripts, and manifest configuration required for a Fabric dev environment.
+## Architecture
 
-## Project links
+```mermaid
+flowchart LR
+    subgraph Customer["Customer-controlled environment"]
+      Fabric["Microsoft Fabric REST APIs"]
+      Exporter["Python snapshot exporter\n(az login or notebook token)"]
+      Snapshot["lineage-snapshot.json\n(schemaVersion 1.0)"]
+      Host["Static hosting\nAzure SWA / Nginx / Docker"]
+      Browser["React + TypeScript app"]
+      Worker["Web Worker\nparse · validate · index · trace"]
+      Graph["Progressive lineage canvas\nitem/table overview by default"]
+      Fabric -->|"local operator identity"| Exporter
+      Exporter --> Snapshot
+      Snapshot -->|"local file upload"| Worker
+      Host --> Browser
+      Browser --> Worker
+      Worker -->|"indexes + search + hop depths"| Browser
+      Browser --> Graph
+    end
+    Browser -->|"optional MSAL PKCE token; direct API calls"| Fabric
+```
 
-- Microsoft Fabric documentation: https://learn.microsoft.com/fabric/
-- Fabric Extensibility Toolkit documentation: https://learn.microsoft.com/fabric/extensibility-toolkit/
-- Fabric workload overview: https://learn.microsoft.com/fabric/enterprise/overview
-- Fabric developer docs: https://learn.microsoft.com/fabric/data-engineering/
+The static bundle has no server-side runtime. The Web Worker builds upstream, downstream, and parent/child indexes and performs searches and transitive traversal away from the UI thread. The canvas starts with workspace, item, and table nodes; columns, measures, report pages, and visuals are revealed for a selected/search-matched asset or in **Deep Trace Mode**, rather than drawing every fine-grained node at once.
 
-## What this project does
+## Quick start
 
-- Configures the workload and item Definition for a Fabric environment
-- Helps users create and manage a lineage storage lakehouse and Spark environment
-- Deploys extraction assets for Fabric metadata collection
-- Allows users to select one or multiple workspaces for lineage extraction
-- Builds and visualizes lineage graphs with parent-child and dependency relationships
-- Supports requirement tracking linked to lineage artifacts
-- Runs in local development mode with a Fabric DevGateway and local frontend server
+Requirements: Node.js 20+ and npm.
 
-## Notice
-
-This repository is an independent open source project built on top of the Microsoft Fabric Extensibility Toolkit.
-
-Treat the project as preview-quality software and validate it in a non-production tenant before wider rollout.
-
-## Current architecture
-
-The project follows the Microsoft Fabric Extensibility Toolkit architecture for custom workload items:
-
-- Workload frontend: React + TypeScript app under [Workload/app](Workload/app)
-- Manifest and item metadata: [Workload/Manifest](Workload/Manifest)
-- Local development server: [Workload/devServer](Workload/devServer)
-- Setup and startup automation: [scripts/Setup](scripts/Setup) and [scripts/Run](scripts/Run)
-- DevGateway runtime and local developer integration: [tools/DevGateway](tools/DevGateway)
-- Supporting documentation: [docs](docs)
-
-The main item implementation is organized under:
-
-- [Workload/app/items/LineageWorkbenchItem](Workload/app/items/LineageWorkbenchItem)
-- [Workload/app/services](Workload/app/services)
-- [Workload/app/clients](Workload/app/clients)
-- [Workload/app/components](Workload/app/components)
-
-## Documentation status
-
-This repository contains both active implementation docs and historical reference material. The docs that are still relevant for the current architecture are:
-
-- [docs/Quickstart_SelfHost.md](docs/Quickstart_SelfHost.md) – fastest customer path from source to deployed workload
-- [docs/Project_Setup.md](docs/Project_Setup.md) – current setup flow and environment expectations
-- [docs/Project_Structure.md](docs/Project_Structure.md) – repository structure and build configuration
-- [docs/components/README.md](docs/components/README.md) – shared Fabric component patterns
-- [docs/components/ItemEditor/README.md](docs/components/ItemEditor/README.md) – item editor usage patterns
-- [docs/ReleaseNotes/README.md](docs/ReleaseNotes/README.md) – release history
-
-Legacy or design-specific material under [docs](docs) may still be useful for historical context, but it is not mandatory for day-to-day setup or development. The active path is the source code, the setup scripts, and the current setup guides above.
-
-## Open source release readiness
-
-For open source consumers, the recommended order is:
-
-1. Follow [CUSTOMER_README.md](CUSTOMER_README.md) for the full customer build and deployment process.
-2. Use [TEST_VERSION_README.md](TEST_VERSION_README.md) for the no-local-test-server path that creates the app registration, Azure Web App resources, release package, and manifest handoff for your own tenant.
-3. Use [docs/Quickstart_SelfHost.md](docs/Quickstart_SelfHost.md) for the shortest path.
-4. Use [CONTRIBUTING.md](CONTRIBUTING.md) for contribution and validation expectations.
-5. Track changes through [CHANGELOG.md](CHANGELOG.md).
-6. Use [SECURITY.md](SECURITY.md) for responsible vulnerability disclosure.
-7. Review [PUBLISHING_CHECKLIST.md](PUBLISHING_CHECKLIST.md) before publishing a public release.
-
-The scripted entry point for the test-version path is [scripts/Deploy/TestVersionDeployment.ps1](scripts/Deploy/TestVersionDeployment.ps1).
-
-## Getting started
-
-### Prerequisites
-
-Before you start, make sure you have:
-
-- Windows, macOS, or Linux with PowerShell 7+
-- Node.js LTS and npm
-- .NET SDK compatible with the local DevGateway runtime
-- VS Code
-- A Microsoft Fabric tenant and a Fabric workspace where you can test the workload
-- An Entra application registration for the workload frontend, or permission to create one through the setup scripts
-- Azure CLI when you want to use non-interactive authentication for the DevGateway
-
-### 1. Clone the repository
+In PowerShell, change to the folder where you cloned this repository (replace the example path with yours), then install dependencies and start Vite:
 
 ```powershell
-git clone <repository-url>
-cd fabric-lineage-workbench
+cd "C:\path\to\fabric-lineage-workbench"
+npm ci
+npm run dev
 ```
 
-### 2. Configure the workload
+Open the **Local** URL printed by Vite, normally `http://localhost:5173/`. The built-in multi-workspace sample loads automatically; no Entra app, Fabric account, or network connection is required to try it. Search for `Net Sales`, select a field or visual, or click a graph node to inspect upstream lineage and downstream impact. To try your own data, drag a snapshot JSON file onto the page or choose **Open snapshot**.
 
-Run the setup script from the setup folder. This prepares the workload name, environment files, and the necessary developer configuration.
+To stop the development server, press **Ctrl+C** in that PowerShell window. To test the production build locally instead:
 
 ```powershell
-cd scripts\Setup
-.\SetupWorkload.ps1 -WorkloadName "Org.MyLineageWorkload"
+npm run build
+npm run preview -- --host 127.0.0.1
 ```
 
-If you want to use the wrapper script that is kept for compatibility, you can also run:
+Open the preview URL printed by Vite, normally `http://127.0.0.1:4173/`, and press **Ctrl+C** when finished. The `dist/` folder is the self-contained static site; production hosting serves those files and does not need a Node server.
+
+### Try live Fabric sign-in locally
+
+The sample and uploaded snapshots work without sign-in. Live mode is optional and requires an Entra app registration:
+
+1. In the Entra admin center, register a **single-tenant** application and add a **Single-page application (SPA)** redirect URI of `http://localhost:5173/` (for the Vite development server). If you test with the production preview server on port 4173, also register `http://127.0.0.1:4173/`.
+2. Add the delegated Microsoft Fabric API permissions `Workspace.Read.All` and `Item.ReadWrite.All`, and have an administrator grant consent if your organization requires it. The signed-in user also needs access to the Fabric workspaces and items.
+3. Start `npm run dev`, select **Live connection** in the app, and enter the Entra **Application (client) ID** and **Directory (tenant) ID**. Once the sign-in button is enabled, click it and sign in with your work or school account.
+4. Search the catalog, select one item, review its related-item count, then choose **Load … related items**.
+
+Register the full redirect URI for the URL you are actually using; it must match exactly. Allow pop-ups for the local site. No client secret is needed or accepted. Catalog/sign-in failures are shown in the dialog; live lineage coverage also depends on the Fabric APIs and permissions available to your tenant.
+
+### Publish with GitHub Pages
+
+This repository includes `.github/workflows/deploy-github-pages.yml`. It builds the Vite app with the repository subpath and deploys `dist/` to GitHub Pages; no server, API key, or GitHub Actions secret is required.
+
+1. Push or merge the workflow onto the repository's `main` branch. The workflow deploys on a qualifying push to `main`, or can be started manually from the repository's **Actions** tab with **Deploy to GitHub Pages** → **Run workflow**.
+2. In GitHub, open **Settings → Pages** and set **Build and deployment → Source** to **GitHub Actions**.
+3. Open **Actions → Deploy to GitHub Pages**, wait for the build and deploy jobs to succeed, then open the deployment URL shown on the run (or under **Settings → Pages**). For this project repository the URL is typically `https://pmaul87.github.io/fabric-lineage-workbench/`.
+4. Use the published app like the local one: the sample works immediately, and **Open snapshot** loads a JSON file in your browser. The hosted app is static; user snapshots are not uploaded.
+
+To enable live sign-in on Pages, add the exact published app URL, including `/fabric-lineage-workbench/`, as a **SPA redirect URI** on your Entra app registration. Then enter that same app's client and tenant IDs under **Live connection**. Keep the local redirect URI too if you also want local live sign-in. If the repository name or Pages URL changes, update the Vite `--base` argument in the workflow and the Entra redirect URI accordingly. GitHub Pages provides hosting only; it does not grant Fabric access—the signed-in user still needs appropriate workspace permissions and tenant consent.
+
+## Snapshot exporter
+
+Run the exporter from a trusted customer-controlled workstation or Fabric Notebook environment:
 
 ```powershell
-cd scripts\Setup
-.\Setup.ps1 -WorkloadName "Org.MyLineageWorkload"
+az login
+python .\exporter\export_lineage_snapshot.py `
+  --workspace-id "<workspace-guid>" `
+  --workspace-id "<another-workspace-guid>" `
+  --output ".\lineage-snapshot.json"
 ```
 
-The workload name should follow the Fabric naming pattern, typically using an org-specific prefix such as `Org.MyLineageWorkload`.
+It collects workspace/item inventory and upstream/downstream item relations from Fabric's beta Core Items relation endpoints (`?beta=true`); it requests readable semantic model and report definitions to extract TMDL tables, columns, DAX measure dependencies, detectable M query dependencies, PBIR pages, visuals, and visual field references. Relation APIs may change or throttle, and item definitions require `Item.ReadWrite.All` (or an applicable item-specific read/write scope) and item read/write permission. Fabric can restrict either endpoint. Such restrictions are reported to stderr, and the exporter writes the accessible inventory as a partial snapshot instead of fabricating data. Review warnings before treating an export as complete.
 
-`SetupWorkload.ps1` keeps the tracked `Workload/.env.dev`, `Workload/.env.test`, and `Workload/.env.prod` files public-safe and writes your tenant-specific values into ignored `Workload/.env.*.local` files.
+The exporter uses `az account get-access-token` after `az login`. A notebook integration can instead provide a short-lived `FABRIC_ACCESS_TOKEN` environment variable from its supported identity mechanism. Never commit tokens, place them in arguments or source, or add them to the snapshot. The JSON can contain sensitive workspace and model metadata; store and share it according to customer policy. See [exporter/README.md](exporter/README.md) for permissions, coverage, diagnostics, and the complete schema example.
 
-## Tenant test deployment path
+The versioned contract uses `schemaVersion: "1.0"` and requires `generatedAt`, `workspaces`, `items`, `relations`, `tables`, `columns`, `measures`, `reportPages`, and `visuals`. IDs are unique strings. Relation/dependency direction is upstream source to downstream consumer. The browser validates the schema version and parent references in its worker and gives a useful error for unsupported or malformed files.
 
-If you want a customer-style deployment without running the local test server, use the test-version flow:
+## Customer self-hosting
 
-```powershell
-pwsh .\scripts\Deploy\TestVersionDeployment.ps1 `
-	-WorkloadName "Org.MyLineageWorkload" `
-	-TenantId "<your-tenant-id>" `
-	-ResourceGroupName "rg-my-lineage-workload" `
-	-WebAppName "my-lineage-workload-fe" `
-	-Environment test
+### Azure Static Web Apps
+
+Build the static bundle in CI or locally, then deploy the contents of `dist/` using your organization's Azure Static Web Apps process. For a build pipeline, use `npm ci` followed by `npm run build`; set the artifact/output directory to `dist`. Configure a single-page-app fallback to `/index.html` when your hosting setup does not already provide SPA routing. This application does not require Azure Functions, an API backend, or any app settings.
+
+### Internal Nginx or Docker static hosting
+
+Copy `dist/` into an internal static web root and configure SPA fallback. Example Nginx location:
+
+```nginx
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~* \.(js|css|svg|png|woff2?)$ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+}
 ```
 
-This path builds the manifest and frontend release, creates or reuses the frontend app registration, provisions the Azure Web App resources, deploys the frontend, and prepares the manifest package for upload in the Fabric Admin portal. See [TEST_VERSION_README.md](TEST_VERSION_README.md) for the full flow.
+For a container image, use an approved Nginx image and copy the built `dist/` directory to `/usr/share/nginx/html`. Serve the app over HTTPS if enabling live sign-in. Local snapshot mode works without Entra configuration or network access.
 
-### 3. Prepare the developer environment
+### Optional single-tenant Entra SPA registration
 
-After the workload is configured, run the developer environment setup so the local DevGateway can connect to your Fabric workspace.
+Live mode uses OAuth 2.0 Authorization Code Flow with PKCE through `@azure/msal-browser`; this is delegated sign-in as your work or school user, not application-only authentication. In your tenant, register a **single-tenant** SPA application and add the exact self-hosted origin/redirect URI (for example `https://lineage.internal.example/`). Configure `Workspace.Read.All` and `Item.ReadWrite.All` delegated Fabric API permissions approved by your administrator. The latter is required to fetch definitions and is accepted by the relation APIs as an alternative to `Item.Read.All`. In **Live connection**, enter the Entra application client ID and tenant ID, then sign in with the account selector. If sign-in does not open, confirm the SPA redirect URI exactly matches the app origin and allow pop-ups for that origin. The app initializes MSAL before enabling the sign-in action so the browser does not block the OAuth popup. After sign-in, browse the catalog, select one root item, review its related-item count, then load that lineage. The app lists workspace items for the picker but only requests relations and definitions for the selected item and the related items returned by Fabric. It never asks for or accepts a client secret. MSAL caches tokens in session storage. The browser calls Fabric APIs directly, so the signed-in user must have access to the selected content and browser CORS/network policy must permit the Fabric API origin.
 
-```powershell
-cd scripts\Setup
-.\SetupDevEnvironment.ps1
-```
+Live API coverage depends on the tenant's permissions and available Fabric endpoints. Failed relation/definition reads appear as partial-result warnings in the browser console; use the exporter for a durable snapshot with visible stderr diagnostics when a complete reviewable file is preferred.
 
-This step creates or refreshes the local developer configuration used by the workload runtime.
+If live loading succeeds but reports `0 tables`, `0 columns`, `0 measures`, or `0 visuals`, the API did not return definitions containing those details, so Deep Trace cannot display them. The app now shows the parsed detail counts and the Fabric definition warnings after a live load. In particular, if Fabric says a Direct Lake semantic model cannot be loaded because the capacity does not support Direct Lake mode, the model's definition cannot be extracted in that capacity. Use a Power BI/Fabric capacity that supports Direct Lake, or select a model whose definition Fabric can return. Deep Trace can reveal only metadata present in the loaded snapshot; it cannot bypass Fabric capacity or definition API restrictions.
 
-### 4. Start the frontend locally
+## Privacy and security
 
-Start the local UI and app host:
+- No application backend, persistence database, analytics, or external telemetry is included.
+- Uploaded snapshots remain in browser memory and are not transmitted by the app.
+- The exporter writes only to the local path specified by the operator.
+- Live mode makes only direct Fabric API requests initiated by the signed-in user. No token is sent to this repository or an application server.
+- Treat snapshots and DAX/model metadata as customer data and follow your retention and access-control policies.
 
-```powershell
-cd scripts\Run
-.\StartDevServer.ps1
-```
+## Development
 
-This starts the React/webpack development server for the workload frontend.
+- `src/components/LineageGraphView.tsx` adapts the existing React Flow lineage canvas and node rendering.
+- `src/workers/lineage.worker.ts` validates snapshots, builds graph/index data, derives DAX and visual dependencies, searches all node levels, and calculates hop depths.
+- `src/data/sampleSnapshot.json` is the default sample using the same schema as exporter output.
+- `exporter/export_lineage_snapshot.py` is the local Fabric metadata exporter.
 
-### 5. Start the Fabric DevGateway
-
-In a second terminal, start the local DevGateway so Fabric can connect to the workload in developer mode:
-
-```powershell
-cd scripts\Run
-.\StartDevGateway.ps1
-```
-
-The DevGateway reads the generated configuration from the build output and connects the local workload to your Fabric workspace.
-
-### 6. Enable Fabric developer mode
-
-In your Microsoft Fabric tenant, make sure the following are enabled for your dev environment:
-
-- Developer mode in the Fabric developer settings
-- The required tenant-level developer configuration for custom workload testing
-- Access to the target workspace where the workload is being tested
-
-Then open the workload in your Fabric environment via the workload hub or the developer URL pattern for your workload.
-
-### 7. Validate the workload
-
-After startup, create or open a workload item in your Fabric workspace and confirm that the item loads in the custom editor. At that point you can configure the extraction target and begin exploring lineage.
-
-## Typical development workflow
-
-For day-to-day work, the normal local workflow is:
-
-1. Start the frontend with `StartDevServer.ps1`
-2. Start the DevGateway with `StartDevGateway.ps1`
-3. Make code changes in [Workload/app](Workload/app)
-4. Refresh the Fabric developer experience as needed
-5. Rebuild or regenerate manifest artifacts when the workload config changes
-
-Common commands:
-
-```powershell
-cd Workload
-npm install
-npm run build:prod
-```
-
-## Repository structure
-
-```text
-.
-├── README.md
-├── LICENSE
-├── DEVELOPMENT.md
-├── docs/
-├── scripts/
-├── tools/
-├── Workload/
-│   ├── app/
-│   ├── Manifest/
-│   ├── devServer/
-└── build/
-```
-
-Key folders:
-
-- [Workload/app](Workload/app) – frontend code, item views, services, and custom workload logic
-- [Workload/Manifest](Workload/Manifest) – manifest templates and item metadata
-- [scripts/Setup](scripts/Setup) – environment and workload bootstrap scripts
-- [scripts/Run](scripts/Run) – dev-server and DevGateway startup scripts
-- [scripts/Build](scripts/Build) – manifest packaging and build automation
-- [docs](docs) – active docs and historical references
-- [tools/DevGateway](tools/DevGateway) – local Fabric DevGateway runtime assets
-
-## Official Microsoft references
-
-These are the primary references to use when working with Fabric and custom workloads:
-
-- Microsoft Fabric home: https://learn.microsoft.com/fabric/
-- Fabric extensibility toolkit: https://learn.microsoft.com/fabric/extensibility-toolkit/
-- Fabric developer documentation: https://learn.microsoft.com/fabric/enterprise/
-- Fabric workspaces and items: https://learn.microsoft.com/fabric/get-started/
-- Fabric admin and developer mode guidance: https://learn.microsoft.com/fabric/admin/
-
-## License
-
-See [LICENSE](LICENSE).
+The graph index keeps dependency adjacency separate from structural parent/child relationships. With no selection, the details panel provides a searchable, paginated inventory of elements; selecting one opens its asset details and downstream impact. Impact counts are rolled up by item, table, column, measure, report page, and report visual; the inspector also reports impacted workspaces outside the selected asset's workspace and can copy a Markdown summary.

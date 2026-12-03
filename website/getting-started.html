@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Getting started with Lineage Workbench." />
-    <title>Lineage Workbench | Getting Started</title>
+    <meta name="description" content="Run Fabric Blast Radius & Lineage Explorer and load a local snapshot." />
+    <title>Fabric Blast Radius &amp; Lineage Explorer | Getting Started</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
@@ -13,7 +13,7 @@
   <body>
     <main class="page-shell">
       <header class="site-header">
-        <a class="brand-mark" href="index.html">Lineage Workbench</a>
+        <a class="brand-mark" href="index.html">Blast Radius Explorer</a>
         <nav class="site-nav" aria-label="Primary">
           <a href="overview.html">Overview</a>
           <a aria-current="page" href="getting-started.html">Getting Started</a>
@@ -24,10 +24,9 @@
 
       <section class="section page-hero">
         <p class="eyebrow">Getting Started</p>
-        <h1>Setup and local run</h1>
+        <h1>Run locally or load a snapshot</h1>
         <p class="lead page-lead">
-          These are the essentials from the project README for getting the workload running in a Fabric development
-          environment.
+          The explorer is a static client-side app. Start it locally with Node.js, or host the generated bundle on any static web server.
         </p>
       </section>
 
@@ -37,11 +36,9 @@
           <h2>Before you begin</h2>
           <ul class="bullet-list">
             <li>Node.js</li>
-            <li>PowerShell 7</li>
-            <li>.NET SDK</li>
-            <li>VS Code</li>
-            <li>Microsoft Fabric tenant and workspace</li>
-            <li>Microsoft Entra app</li>
+            <li>Node.js 20+ and npm</li>
+            <li>Python 3.10+ for the optional exporter</li>
+            <li>A browser; Fabric credentials are not needed for the sample or uploaded snapshots</li>
           </ul>
         </div>
         <figure class="image-placeholder">
@@ -53,26 +50,27 @@
       <section class="section">
         <div class="section-heading">
           <p class="eyebrow">Commands</p>
-          <h2>Setup steps</h2>
+          <h2>Quick start</h2>
         </div>
         <div class="timeline-list">
           <article class="timeline-card">
             <span class="step-number">1</span>
             <div>
-              <h3>Run setup</h3>
-              <p>Initialize the workload configuration and supporting resources.</p>
-              <pre class="code-block"><code>cd scripts\Setup
-.\Setup.ps1 -WorkloadName "Org.InsightWorkbench"</code></pre>
+              <h3>Start the app</h3>
+              <p>Install dependencies and run the local Vite development server.</p>
+              <pre class="code-block"><code>npm install
+npm run dev</code></pre>
             </div>
           </article>
           <article class="timeline-card">
             <span class="step-number">2</span>
             <div>
-              <h3>Start development mode</h3>
-              <p>Run the local dev server and gateway, then open the workload in Fabric Workload Hub.</p>
-              <pre class="code-block"><code>cd scripts\Run
-.\StartDevServer.ps1
-.\StartDevGateway.ps1</code></pre>
+              <h3>Load a snapshot</h3>
+              <p>Try the built-in sample or upload a JSON snapshot produced by the local exporter.</p>
+              <pre class="code-block"><code>az login
+python .\exporter\export_lineage_snapshot.py `
+  --workspace-id "&lt;workspace-guid&gt;" `
+  --output ".\lineage-snapshot.json"</code></pre>
             </div>
           </article>
         </div>
