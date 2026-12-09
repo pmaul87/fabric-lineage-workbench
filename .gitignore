@@ -401,38 +401,12 @@ FodyWeavers.xsd
 .venv-1/
 __pycache__/
 
-# Fabric files
-
-/dist/*
-/package-lock.json
-/build/*
-
-# Fabric Config files (instance files only - templates are committed)
-config/Manifest/
-config/DevGateway/
-
-# Fabric Shared Config (keep templates and schema)
-!config/shared/
-!config/templates/
-
-# Fabric Tool files 
-tools/DevGateway
-tools/DevGatewayContainer/.env
-
-
-
-# Fabric Script files
-scripts/Build/Manifest/ValidationScripts/ValidationErrors.txt
-scripts/Setup/My*
-
-# Fabric Workload files
-Workload/node_modules/*
-Workload/package-lock.json
-!Workload/package-lock.json
-Workload/dist/*
-
-# Fabric environment files
+# Standalone Vite application
+/node_modules/
+/dist/
+*.tsbuildinfo
+.env
 .env.*
-!.env.template
+!.env.example
 
 .vscode/

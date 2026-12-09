@@ -1,80 +1,27 @@
-# Contributing to Fabric Lineage Workbench
+# Contributing
 
-Thanks for contributing to Fabric Lineage Workbench.
+Thanks for helping improve Fabric Blast Radius & Lineage Explorer.
 
-## Scope
+## Setup and validation
 
-This repository contains a Microsoft Fabric custom workload. Contributions are welcome for:
-
-- Bug fixes
-- Reliability improvements for setup, build, and deployment scripts
-- Documentation improvements
-- UI/UX improvements in the workload item editor
-- Tests and validation automation
-
-## Prerequisites
-
-Before opening a pull request, confirm you can run:
-
-- PowerShell 7+
-- Node.js 20 LTS
-- npm
-- Azure CLI
-- .NET SDK (compatible with DevGateway runtime)
-
-## Local setup
-
-1. Clone and install dependencies.
+Requirements: Node.js 20+, npm, and Python 3.10+ for exporter changes.
 
 ```powershell
-cd Workload
-npm install
+npm ci
+npm run dev
+npm run build
+python -m unittest discover -s exporter -p "test_*.py" -v
 ```
 
-2. Configure workload settings.
+The app is a static client-side React + TypeScript project. Keep parsing, graph indexing, search, and traversal in the Web Worker; do not add a backend, database, telemetry, workload host integration, or embedded credentials.
 
-```powershell
-cd ..\scripts\Setup
-.\SetupWorkload.ps1 -WorkloadName "Org.MyLineageWorkload"
-.\SetupDevEnvironment.ps1
-```
+When changing snapshot structures, update `src/types/snapshot.ts`, the sample data, worker normalization, exporter, and the schema documentation together. Exporter changes should preserve local-only output and report inaccessible Fabric metadata as warnings rather than inventing lineage.
 
-3. Validate your changes.
+## Pull requests
 
-```powershell
-cd ..\..\Workload
-npm run lint
-npx tsc --noEmit
-npm run build:test
-```
+- Keep changes focused and update the README or exporter guide when behavior changes.
+- Include relevant build and test results.
+- Do not commit access tokens, customer snapshots, or secrets.
+- Use clear commit messages and describe the problem, implementation, and validation.
 
-## Development workflow
-
-1. Create a feature branch from main.
-2. Keep changes focused to one concern per PR.
-3. Update docs when behavior changes.
-4. Add or adjust validation steps when adding scripts.
-
-## Pull request checklist
-
-- Build succeeds with `npm run build:test`
-- Lint passes with `npm run lint`
-- Type checks pass with `npx tsc --noEmit`
-- New or changed script behavior is documented
-- No secrets were added to tracked files
-
-## Commit guidance
-
-- Use clear, imperative commit messages.
-- Prefer small commits that each compile.
-- Include context in the PR description: problem, approach, and validation evidence.
-
-## Reporting issues
-
-- Use GitHub Issues for bugs and feature requests.
-- Include reproduction steps, expected behavior, and actual behavior.
-- For setup/deploy issues, include script command and terminal output.
-
-## Security
-
-Do not report security vulnerabilities in public issues. See SECURITY.md for reporting guidance.
+For security issues, follow [SECURITY.md](SECURITY.md) rather than filing a public issue.

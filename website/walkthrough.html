@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Product walkthrough for Lineage Workbench." />
-    <title>Lineage Workbench | Walkthrough</title>
+    <meta name="description" content="Walkthrough for Fabric Blast Radius & Lineage Explorer." />
+    <title>Fabric Blast Radius &amp; Lineage Explorer | Walkthrough</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
@@ -13,7 +13,7 @@
   <body>
     <main class="page-shell">
       <header class="site-header">
-        <a class="brand-mark" href="index.html">Lineage Workbench</a>
+        <a class="brand-mark" href="index.html">Blast Radius Explorer</a>
         <nav class="site-nav" aria-label="Primary">
           <a href="overview.html">Overview</a>
           <a href="getting-started.html">Getting Started</a>
@@ -26,7 +26,7 @@
         <p class="eyebrow">Walkthrough</p>
         <h1>Product flow</h1>
         <p class="lead page-lead">
-          This page follows the README walkthrough and keeps space for the screenshots you plan to add later.
+          Explore the built-in sample first, then load a customer snapshot or connect to Fabric if needed.
         </p>
       </section>
 
@@ -34,80 +34,80 @@
         <article class="walkthrough-step">
           <div class="walkthrough-copy">
             <p class="eyebrow">Step 1</p>
-            <h2>Set up the extraction environment</h2>
+            <h2>Start with the built-in sample</h2>
             <ul class="bullet-list">
-              <li>Select or create a Lakehouse.</li>
-              <li>Select or create an Environment and configure dependencies.</li>
-              <li>Choose workspaces to extract and run the job.</li>
+              <li>The sample loads automatically with workspace, item, table, column, measure, page, and visual nodes.</li>
+              <li>Use quick search to find a field, measure, or visual directly.</li>
+              <li>The overview canvas keeps fine-grained nodes hidden until you inspect them.</li>
             </ul>
           </div>
           <figure class="image-placeholder wide">
-            <div class="placeholder-box">01-setup-extraction-environment.png</div>
-            <figcaption>Screenshot placeholder for setup.</figcaption>
+            <div class="placeholder-box">Sample dataset</div>
+            <figcaption>Built-in sample available without sign-in.</figcaption>
           </figure>
         </article>
 
         <article class="walkthrough-step">
           <div class="walkthrough-copy">
             <p class="eyebrow">Step 2</p>
-            <h2>Open the lineage explorer and select a node</h2>
+            <h2>Load your own snapshot</h2>
             <ul class="bullet-list">
-              <li>Open the explorer panel in the Lineage view.</li>
-              <li>Select a dataset, table, column, report, or visual node.</li>
-              <li>Use the selected node as the context for deeper analysis.</li>
+              <li>Run the exporter in your customer-controlled environment.</li>
+              <li>Choose Open snapshot or drag the JSON file onto the app.</li>
+              <li>The browser validates schema version and parent references locally.</li>
             </ul>
           </div>
           <figure class="image-placeholder wide">
-            <div class="placeholder-box">02-lineage-explorer-node-selection.png</div>
-            <figcaption>Screenshot placeholder for node selection.</figcaption>
+            <div class="placeholder-box">Local snapshot upload</div>
+            <figcaption>Snapshot data stays in browser memory.</figcaption>
           </figure>
         </article>
 
         <article class="walkthrough-step">
           <div class="walkthrough-copy">
             <p class="eyebrow">Step 3</p>
-            <h2>Inspect related nodes in detail and graph views</h2>
+            <h2>Inspect an asset's blast radius</h2>
             <ul class="bullet-list">
-              <li>Review upstream and downstream dependencies in the detail panel.</li>
-              <li>See the connected nodes highlighted inside the graph.</li>
-              <li>Adjust depth and direction controls to refine the view.</li>
+              <li>Select an item, table, column, measure, or visual.</li>
+              <li>Review upstream dependencies and downstream assets grouped by hop.</li>
+              <li>See impact counts by level and cross-workspace scope.</li>
             </ul>
           </div>
           <figure class="image-placeholder wide">
-            <div class="placeholder-box">03-related-nodes-detail-graph.png</div>
-            <figcaption>Screenshot placeholder for graph and detail panel.</figcaption>
+            <div class="placeholder-box">Blast radius inspector</div>
+            <figcaption>Impacted assets are searchable and focusable in the canvas.</figcaption>
           </figure>
         </article>
 
         <article class="walkthrough-step">
           <div class="walkthrough-copy">
             <p class="eyebrow">Step 4</p>
-            <h2>Show query steps for columns</h2>
+            <h2>Trace fine-grained lineage</h2>
             <ul class="bullet-list">
-              <li>Open the transformation or query lineage section for a selected column.</li>
-              <li>Inspect the steps that produced or transformed the field.</li>
-              <li>Use this information before making semantic model changes.</li>
+              <li>Search for a specific column, measure, or visual to reveal its path.</li>
+              <li>Enable Deep Trace Mode to inspect the relevant fine-grained graph.</li>
+              <li>Use Focus Subgraph Only to hide unrelated nodes.</li>
             </ul>
           </div>
           <figure class="image-placeholder wide">
-            <div class="placeholder-box">04-query-steps-columns.png</div>
-            <figcaption>Screenshot placeholder for column-level transformation steps.</figcaption>
+            <div class="placeholder-box">Deep Trace Mode</div>
+            <figcaption>Inspect a focused field-to-measure-to-visual path.</figcaption>
           </figure>
         </article>
 
         <article class="walkthrough-step">
           <div class="walkthrough-copy">
             <p class="eyebrow">Step 5</p>
-            <h2>Manage requirement tickets</h2>
+            <h2>Share an impact summary</h2>
             <ul class="bullet-list">
-              <li>Create and edit tickets inside the integrated board.</li>
-              <li>Link tickets to lineage nodes for impact-aware planning.</li>
-              <li>Track progress with Kanban columns from Backlog to Done.</li>
+              <li>Choose Copy Markdown in the inspector.</li>
+              <li>Paste the summary into a pull request or schema-change review.</li>
+              <li>Use the exporter guide for scope and customer-data handling details.</li>
             </ul>
           </div>
           <figure class="image-placeholder wide">
-            <div class="placeholder-box">05-requirement-tickets.png</div>
-            <figcaption>Screenshot placeholder for the requirements board.</figcaption>
+            <div class="placeholder-box">Markdown impact summary</div>
+            <figcaption>Copy downstream assets and hop depths for review.</figcaption>
           </figure>
         </article>
       </section>

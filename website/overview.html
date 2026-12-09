@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Overview of Lineage Workbench for Microsoft Fabric." />
-    <title>Lineage Workbench | Overview</title>
+    <meta name="description" content="Overview of Fabric Blast Radius & Lineage Explorer." />
+    <title>Fabric Blast Radius &amp; Lineage Explorer | Overview</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
@@ -13,7 +13,7 @@
   <body>
     <main class="page-shell">
       <header class="site-header">
-        <a class="brand-mark" href="index.html">Lineage Workbench</a>
+        <a class="brand-mark" href="index.html">Blast Radius Explorer</a>
         <nav class="site-nav" aria-label="Primary">
           <a aria-current="page" href="overview.html">Overview</a>
           <a href="getting-started.html">Getting Started</a>
@@ -24,10 +24,9 @@
 
       <section class="section page-hero">
         <p class="eyebrow">Overview</p>
-        <h1>Lineage Workbench</h1>
+        <h1>Fabric Blast Radius &amp; Lineage Explorer</h1>
         <p class="lead page-lead">
-          Lineage Workbench is a custom Fabric workload item that helps teams extract technical lineage, inspect
-          dependencies, and track implementation requirements in one place.
+          A static React + TypeScript application for exploring Fabric metadata locally. No workload host, application backend, or database is required.
         </p>
       </section>
 
@@ -38,20 +37,20 @@
         </div>
         <div class="feature-list">
           <article class="info-card">
-            <h3>Guided setup</h3>
-            <p>Deploy the Lakehouse, Environment, and supporting assets needed for extraction.</p>
+            <h3>Local snapshots</h3>
+            <p>Load a built-in sample or upload a versioned JSON snapshot created in your environment.</p>
           </article>
           <article class="info-card">
-            <h3>Automated extraction</h3>
-            <p>Collect lineage data from supported Fabric artifacts across selected workspaces.</p>
+            <h3>Optional live connection</h3>
+            <p>Use browser-based MSAL PKCE to read supported Fabric items and definitions with your own Entra app.</p>
           </article>
           <article class="info-card">
-            <h3>Interactive exploration</h3>
-            <p>Inspect dependency graphs, detail panels, and upstream or downstream relationships.</p>
+            <h3>Progressive graph exploration</h3>
+            <p>Start at workspace, item, and table level, then reveal fields and report visuals when searching or tracing.</p>
           </article>
           <article class="info-card">
-            <h3>Requirement tracking</h3>
-            <p>Attach requirement tickets directly to lineage nodes for planning and governance work.</p>
+            <h3>Blast-radius inspector</h3>
+            <p>Review transitive impact by hop, asset level, and workspace, then copy a Markdown summary.</p>
           </article>
         </div>
       </section>
@@ -61,10 +60,10 @@
           <p class="eyebrow">Included</p>
           <h2>Repository contents</h2>
           <ul class="bullet-list">
-            <li>Setup wizards for onboarding the workload</li>
-            <li>Extraction assets for lineage collection</li>
-            <li>Lineage graph views and detail-side analysis</li>
-            <li>Integrated requirement ticket management</li>
+            <li>React + TypeScript static app with local Web Worker processing</li>
+            <li>Versioned snapshot exporter for local or notebook use</li>
+            <li>Item, table, column, measure, page, and visual lineage</li>
+            <li>Optional browser-authenticated Fabric API mode</li>
           </ul>
         </div>
         <figure class="image-placeholder">
